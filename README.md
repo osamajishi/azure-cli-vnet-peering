@@ -1,195 +1,107 @@
-# Hub-and-Spoke Virtual Network Peering Architecture with Azure CLI
+# Configuring Hub-and-Spoke Virtual Network Peering with Azure CLI
 
-Comprehensive documentation covering the deployment, configuration, and end-to-end connectivity validation of an Azure Virtual Network peering topology configured via the Azure CLI. The architecture establishes bidirectional regional and global peering connections between a central hub network (`MarketingVNet`) and isolated spoke networks (`SalesVNet` and `ResearchVNet`), confirming effective routing tables and private intra-VNet reachability.
+## Objective
 
----
+Build a hub-and-spoke virtual network topology with Azure CLI, peer the hub to regional and global spokes, and validate private connectivity between virtual machines in different networks.
 
-## 1. Architecture & Provisioned Resources
+## Resources Created
 
-### Core Infrastructure Topology
+- Hub virtual network `MarketingVNet`, East US, `10.2.0.0/16`, subnet `Apps` `10.2.1.0/24`
+- Spoke virtual network `SalesVNet`, East US, `10.1.0.0/16`, subnet `Apps` `10.1.1.0/24`
+- Spoke virtual network `ResearchVNet`, West US, `10.3.0.0/16`, subnet `Data` `10.3.1.0/24`
+- Ubuntu virtual machines `SalesVM` (`10.1.1.4`), `MarketingVM` (`10.2.1.4`), and `ResearchVM` (`10.3.1.4`), Standard B2s
+- Regional peering between `MarketingVNet` and `SalesVNet`
+- Global peering between `MarketingVNet` and `ResearchVNet`
+- ARM template `template.json` at the repository root
 
-| Resource Type | Resource Name | Region | Subnet & CIDR Prefix | Private IP | Public IP |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Spoke Virtual Network** | `SalesVNet` | East US | `Apps` (`10.1.1.0/24`) | — | — |
-| **Hub Virtual Network** | `MarketingVNet` | East US | `Apps` (`10.2.1.0/24`) | — | — |
-| **Spoke Virtual Network** | `ResearchVNet` | West US | `Data` (`10.3.1.0/24`) | — | — |
-| **Virtual Machine** | `SalesVM` | East US | `Apps` (`10.1.1.0/24`) | `10.1.1.4` | `74.235.249.186` |
-| **Virtual Machine** | `MarketingVM` | East US | `Apps` (`10.2.1.0/24`) | `10.2.1.4` | `172.191.199.139` |
-| **Virtual Machine** | `ResearchVM` | West US | `Data` (`10.3.1.0/24`) | `10.3.1.4` | `40.112.238.100` |
+## Implementation
 
----
+### 1. Create the virtual networks
 
-### Provisioned Environment Validation
+Deployed three virtual networks with non-overlapping address spaces: `SalesVNet` (`10.1.0.0/16`, East US, subnet `Apps` `10.1.1.0/24`), `MarketingVNet` (`10.2.0.0/16`, East US, subnet `Apps` `10.2.1.0/24`), and `ResearchVNet` (`10.3.0.0/16`, West US, subnet `Data` `10.3.1.0/24`).
 
-![Resource Group Inventory](resources.png)
+![Create Sales virtual network](images/02-create-sales-virtual-network.png)
 
-*Resource group overview confirming the deployment of all virtual networks, compute instances, network interfaces, and associated security groups.*
+![Create Marketing virtual network](images/03-create-marketing-virtual-network.png)
 
----
+![Create Research virtual network](images/04-create-research-virtual-network.png)
 
-## 2. Step-by-Step Implementation
+### 2. Validate the virtual networks
 
-### Step 1: Provision Multi-Region Virtual Networks
+Queried the virtual networks and confirmed all three reached a Succeeded provisioning state in East US and West US.
 
-Deployed three virtual networks with non-overlapping IP address prefixes across the East US and West US regions to host independent departmental workloads.
+![Validate virtual networks](images/05-validate-virtual-networks.png)
 
-* **SalesVNet:** `10.1.0.0/16` in `eastus` with subnet `Apps` (`10.1.1.0/24`)
-* **MarketingVNet:** `10.2.0.0/16` in `eastus` with subnet `Apps` (`10.2.1.0/24`)
-* **ResearchVNet:** `10.3.0.0/16` in `westus` with subnet `Data` (`10.3.1.0/24`)
+### 3. Deploy the virtual machines
 
-![Create Sales Virtual Network](sales-vnet.png)
+Provisioned Ubuntu Linux virtual machines with Azure CLI: `SalesVM` in `SalesVNet`, `MarketingVM` in `MarketingVNet`, and `ResearchVM` in `ResearchVNet`, each Standard B2s.
 
-*Creating SalesVNet and its associated Apps subnet using Azure CLI.*
+![Create Sales virtual machine](images/06-create-sales-virtual-machine.png)
 
-![Create Marketing Virtual Network](marketing-vnet.png)
+![Create Marketing virtual machine](images/07-create-marketing-virtual-machine.png)
 
-*Creating MarketingVNet and its associated Apps subnet using Azure CLI.*
+![Create Research virtual machine](images/08-create-research-virtual-machine.png)
 
-![Create Research Virtual Network](research-vnet.png)
+### 4. Validate virtual machine state and IP addresses
 
-*Creating ResearchVNet and its associated Data subnet using Azure CLI.*
+Confirmed all three virtual machines were running and verified their private and public IP addresses: `SalesVM` `10.1.1.4`, `MarketingVM` `10.2.1.4`, and `ResearchVM` `10.3.1.4`.
 
----
+![Validate virtual machine state](images/09-validate-virtual-machine-state.png)
 
-### Step 2: Validate Virtual Network Provisioning State
+![Verify IP addresses](images/10-verify-ip-addresses.png)
 
-Queried the provisioned virtual networks to confirm that all three instances were created and reached a `Succeeded` provisioning state.
+### 5. Configure hub-and-spoke peering
 
-* **Command Executed:** `az network vnet list --query "[?contains(provisioningState, 'Succeeded')]" --output table`
-* **Target Networks:** `ResearchVNet`, `MarketingVNet`, `SalesVNet`
+Created reciprocal peering between hub `MarketingVNet` and spokes `SalesVNet` (regional) and `ResearchVNet` (global), with virtual network access allowed.
 
-![Validate Virtual Networks](validation-vnet.png)
+![Create Marketing to Sales peering](images/11-create-marketing-to-sales-peering.png)
 
-*Azure CLI output verifying successful deployment across East US and West US regions.*
+![Create Sales to Marketing peering](images/12-create-sales-to-marketing-peering.png)
 
----
+![Create Marketing to Research peering](images/13-create-marketing-to-research-peering.png)
 
-### Step 3: Deploy Compute Workloads
+![Create Research to Marketing peering](images/14-create-research-to-marketing-peering.png)
 
-Provisioned Ubuntu Linux virtual machines within each dedicated subnet using the `az vm create` command.
+### 6. Validate peering status
 
-* **SalesVM:** Standard B2s deployed to `SalesVNet/Apps` in `eastus`
-* **MarketingVM:** Standard B2s deployed to `MarketingVNet/Apps` in `eastus`
-* **ResearchVM:** Standard B2s deployed to `ResearchVNet/Data` in `westus`
+Verified all peering links reached a Connected state on `MarketingVNet`, `SalesVNet`, and `ResearchVNet`.
 
-![Create Sales VM](sales-vm.png)
+![Validate Marketing peering](images/15-validate-marketing-peering.png)
 
-*Deploying SalesVM within SalesVNet via Azure CLI.*
+![Validate Sales peering](images/16-validate-sales-peering.png)
 
-![Create Marketing VM](marketing-vm.png)
+![Validate Research peering](images/17-validate-research-peering.png)
 
-*Deploying MarketingVM within MarketingVNet via Azure CLI.*
+### 7. Inspect effective routes
 
-![Create Research VM](research-vm.png)
+Inspected effective route tables and confirmed peering next hops: `VNetPeering` for regional routes and `VNetGlobalPeering` for global routes.
 
-*Deploying ResearchVM within ResearchVNet via Azure CLI.*
+![Effective routes Sales](images/18-effective-routes-sales.png)
 
----
+![Effective routes Marketing](images/19-effective-routes-marketing.png)
 
-### Step 4: Validate Virtual Machine Health and Network Configuration
+![Effective routes Research](images/20-effective-routes-research.png)
 
-Monitored the virtual machine provisioning lifecycle and queried the allocated network addressing for all three instances.
+### 8. Review the deployed resources
 
-* **Command Executed:** `az vm list --query "[*].{Name:name, PrivateIP:privateIps, PublicIP:publicIps}" --show-details --output table`
-* **SalesVM:** Private IP `10.1.1.4` | Public IP `74.235.249.186`
-* **MarketingVM:** Private IP `10.2.1.4` | Public IP `172.191.199.139`
-* **ResearchVM:** Private IP `10.3.1.4` | Public IP `40.112.238.100`
+Reviewed the resource group to confirm the virtual networks, virtual machines, network interfaces, public IP addresses, disks, and network security groups were deployed.
 
-![Validate VM State](validation-vm-state.png)
+![Resource group resources](images/01-resources.png)
 
-*Verifying running power state and successful provisioning for all virtual machines.*
+## Validation
 
-![Verify IP Addresses](verify-ip.png)
+Connected by SSH to `SalesVM` through its public IP address, then nested SSH sessions through private IP addresses to `MarketingVM` (`10.2.1.4`) and onward to `ResearchVM` (`10.3.1.4`), confirming end-to-end private connectivity across the regional and global peering links.
 
-*Confirming private and public IP address allocations via Azure CLI.*
+![Connect to Sales virtual machine](images/21-connect-to-sales-virtual-machine.png)
 
----
+![Connect to Marketing virtual machine](images/22-connect-to-marketing-virtual-machine.png)
 
-### Step 5: Configure Hub-and-Spoke Peering Links
+![Connect to Research virtual machine](images/23-connect-to-research-virtual-machine.png)
 
-Established reciprocal virtual network peering connections between `MarketingVNet` (Hub) and the spoke networks (`SalesVNet` and `ResearchVNet`).
-
-* **Regional Peering Link:** `MarketingVNet-To-SalesVNet` and `SalesVNet-To-MarketingVNet`
-* **Global Peering Link:** `MarketingVNet-To-ResearchVNet` and `ResearchVNet-To-MarketingVNet`
-
-![Configure Marketing to Sales Peering](marketing-sales-peering.png)
-
-*Creating the peering connection from MarketingVNet to SalesVNet.*
-
-![Configure Sales to Marketing Peering](sales-marketing-peering.png)
-
-*Creating the reciprocal peering connection from SalesVNet to MarketingVNet.*
-
-![Configure Marketing to Research Peering](marketing-research-peering.png)
-
-*Creating the global peering connection from MarketingVNet to ResearchVNet.*
-
-![Configure Research to Marketing Peering](research-marketing-peering.png)
-
-*Creating the reciprocal peering connection from ResearchVNet to MarketingVNet.*
-
----
-
-### Step 6: Validate Peering Connection Status
-
-Verified that all configured peering links transitioned to an active `Connected` state across the hub and spoke virtual networks.
-
-* **MarketingVNet Links:** Connected to both `SalesVNet` and `ResearchVNet`
-* **SalesVNet Link:** Connected to `MarketingVNet`
-* **ResearchVNet Link:** Connected to `MarketingVNet`
-
-![Validate Marketing Peering](validation-marketing.png)
-
-*Confirming Connected state for all peering connections on MarketingVNet.*
-
-![Validate Sales Peering](validation-sales.png)
-
-*Confirming Connected state for the peering link on SalesVNet.*
-
-![Validate Research Peering](validation-research.png)
-
-*Confirming Connected state for the peering link on ResearchVNet.*
-
----
-
-### Step 7: Inspect Effective Network Routes
-
-Queried the effective route tables on the network interfaces to confirm the dynamic injection of peering next-hop routes.
-
-* **SalesVMVMNic:** Routes `10.2.0.0/16` traffic to next-hop type `VNetPeering`
-* **MarketingVMVMNic:** Routes `10.1.0.0/16` to `VNetPeering` and `10.3.0.0/16` to `VNetGlobalPeering`
-* **ResearchVMVMNic:** Routes `10.2.0.0/16` traffic to next-hop type `VNetGlobalPeering`
-
-![Effective Routes Sales VM](effective-route-sales.png)
-
-*Inspecting effective routing table on SalesVMVMNic showing VNetPeering next-hop.*
-
-![Effective Routes Marketing VM](effective-route-marketing.png)
-
-*Inspecting effective routing table on MarketingVMVMNic showing both regional and global peering next-hops.*
-
-![Effective Routes Research VM](effective-route-research.png)
-
-*Inspecting effective routing table on ResearchVMVMNic showing VNetGlobalPeering next-hop.*
-
----
-
-### Step 8: Validate End-to-End Private Network Connectivity
-
-Conducted multi-hop SSH validation to verify internal traffic routing across peered networks without routing over public endpoints.
-
-* Connected to `SalesVM` via its public IP address (`74.235.249.186`).
-* Initiated a nested SSH session from `SalesVM` to `MarketingVM` via private IP (`10.2.1.4`).
-* Initiated a nested SSH session from `MarketingVM` to `ResearchVM` via private IP (`10.3.1.4`).
-
-![Connect to Sales VM](connect-salesvm.png)
-
-*Authenticating to SalesVM via public SSH endpoint.*
-
-![Connect to Marketing VM](connect-marketingvm.png)
-
-*Traversing the regional peering link from SalesVM to MarketingVM using private IP 10.2.1.4.*
-
-![Connect to Research VM](connect-researchvm.png)
-
-*Traversing the global peering link from MarketingVM to ResearchVM using private IP 10.3.1.4.*
+## Key Learnings
+
+- Azure CLI virtual network and virtual machine deployment
+- Regional and global virtual network peering
+- Hub-and-spoke network topology
+- Effective route tables and peering next hops
+- Validating private connectivity with nested SSH sessions
